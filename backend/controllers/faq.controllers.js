@@ -1,10 +1,5 @@
-// controllers/faq.controller.js
 const FAQ = require("../models/FAQ");
 require("dotenv").config();
-
-/**
- * Helper to resolve expertSystemID safely across req.user, req.query, and req.body
- */
 
 /**
  * Create a new FAQ entry
@@ -20,7 +15,7 @@ exports.createFAQ = async (req, res) => {
       });
     }
 
-    // 🔒 Derive expertSystemID from auth or request body fallback
+    //Derive expertSystemID from auth or request body fallback
     const expertSystemID = resolveExpertSystemID(req);
 
     if (!expertSystemID) {
@@ -29,6 +24,8 @@ exports.createFAQ = async (req, res) => {
         message: "No active Expert System associated with this user account." 
       });
     }
+
+    console.log("FAQ is being created!"); 
 
     // 2. Create the document instance
     const newFaq = new FAQ({
@@ -105,6 +102,9 @@ exports.getAllFAQs = async (req, res) => {
     const userSysId = req.user?.expertSystemID;
     const userId = req.user?._id;
     const querySysId = req.query?.expertSystemID;
+
+    console.log("user Expert System ID : " , userSysId); 
+    console.log("query Expert System ID : " , querySysId); 
 
     // Search for matching entries across any of the associated IDs
     const faqs = await FAQ.find({

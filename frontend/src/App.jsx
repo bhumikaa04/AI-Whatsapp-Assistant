@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
+import { Toaster } from 'react-hot-toast'; 
 
 /* Public pages */
 import Home from "./pages/public/Home";
@@ -26,6 +27,19 @@ import Overview from "./pages/dashboard/Overview";
 
 function App() {
   return (
+    <>
+    <Toaster
+        position="top-right"
+        reverseOrder={false}
+        toastOptions={{
+          duration: 4000,
+          style: {
+            borderRadius: '12px',
+            background: '#333',
+            color: '#fff',
+          },
+        }}
+      />
     <AuthProvider>
       <Router>
         <Routes>
@@ -60,6 +74,7 @@ function App() {
         </Routes>
       </Router>
     </AuthProvider>
+   </> 
   );
 }
 

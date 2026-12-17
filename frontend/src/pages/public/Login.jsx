@@ -42,24 +42,47 @@ export default function Login() {
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!validateForm()) return;
-    setIsLoading(true);
-    try {
+  e.preventDefault();
+
+  if (!validateForm()) return;
+
+  setIsLoading(true);
+
+  try {
       await login(email, password);
+      toast.success('Welcome Back!');
     } catch (error) {
-      console.error('Login error:', error);
+    if (
+      error.code === 'auth/invalid-credential' ||
+      error.code === 'auth/wrong-password'
+    ) {
+      toast.error("Incorrect email or password.");
+    } else if (error.code === 'auth/too-many-requests') {
+      toast.error("Too many attempts. Please try again later.");
+    } else {
+      toast.error("Login failed. Please try again.");
+    }
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleGoogleLogin = async () => {
-    setIsLoading(true);
-    try {
+  setIsLoading(true);
+
+  try {
       await loginWithGoogle();
+      toast.success("Logged in with Google!"); 
     } catch (error) {
       console.error('Google login error:', error);
+
+    if (error.code === 'auth/popup-closed-by-user') {
+      toast.error("Google sign-in was cancelled.");
+    } else if (error.code === 'auth/popup-blocked') {
+      toast.error("Popup blocked. Please allow popups.");
+    } else {
+      toast.error("Google sign-in failed. Please try again.");
+    }
     } finally {
       setIsLoading(false);
     }
@@ -75,7 +98,7 @@ export default function Login() {
               Welcome Back
             </h1>
             <p className="text-gray-600">
-              Sign in to your Replyly account
+              Login to your Replyly account
             </p>
           </div>
 
@@ -209,7 +232,7 @@ export default function Login() {
                     Signing in...
                   </>
                 ) : (
-                  'Sign in'
+                  'Login'
                 )}
               </button>
             </form>
@@ -224,17 +247,6 @@ export default function Login() {
                 Sign up for free
               </Link>
             </p>
-          </div>
-
-          {/* Demo credentials (optional - remove in production) */}
-          <div className="mt-6 bg-blue-50 border border-blue-200 rounded-xl p-4">
-            <p className="text-sm text-blue-800 font-medium mb-2">
-              Demo Credentials (for testing):
-            </p>
-            <div className="text-xs text-blue-700 space-y-1">
-              <p>Email: test@example.com</p>
-              <p>Password: password123</p>
-            </div>
           </div>
         </div>
       </div>

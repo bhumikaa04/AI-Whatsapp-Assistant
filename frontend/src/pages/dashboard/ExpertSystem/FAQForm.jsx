@@ -14,7 +14,7 @@ export default function FAQForm({ onSuccess }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const SystemID = user?._id || user?.expertSystemID;
+  const SystemID = user?.expertSystemID;
 
   async function submit(e) {
     e.preventDefault();

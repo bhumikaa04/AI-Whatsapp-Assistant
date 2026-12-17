@@ -40,8 +40,6 @@ faqSchema.pre("save", async function () {
   // 1. Automatically handle normalization if the text question has changed
   if (this.isModified("question") || this.isNew) {
     this.normalizedQuestion = normalize(this.question);
-    
-    // 2. Automatically generate vectors without any manual controller boilerplate code
     try {
       if (this.normalizedQuestion) {
         this.embedding = await generateEmbedding(this.normalizedQuestion);

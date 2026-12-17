@@ -235,7 +235,7 @@ async function incomingMsgs(req, res) {
       }).save();
     }
 
-    const activeSystemID = user.expertSystemID || user._id;
+    const activeSystemID = user.expertSystemID;
     console.log(`✅ Found user: ${user.name || 'Business'} (ID: ${activeSystemID})`);
 
     // Find or create conversation

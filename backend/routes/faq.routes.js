@@ -35,19 +35,13 @@ router.post('/', async (req, res) => {
       });
     }
 
-    console.log(`🤖 Generating vector embedding for new FAQ: "${req.body.question}"`);
-
-    // 1. Generate embedding vector string at creation time
-    const vectorCoordinates = await aiService.getEmbedding(req.body.question);
-
     // 2. Build model document attaching the coordinates array
     const faq = new FAQ({
       expertSystemID: activeSystemID,
       question: req.body.question,
       answer: req.body.answer,
       keywords: req.body.keywords || [],
-      priority: req.body.priority || 1,
-      embedding: vectorCoordinates
+      priority: req.body.priority || 1
     });
 
     const newFAQ = await faq.save();

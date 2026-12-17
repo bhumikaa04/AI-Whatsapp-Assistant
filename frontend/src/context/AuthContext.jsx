@@ -83,11 +83,11 @@ useEffect(() => {
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       await syncWithBackend(userCredential.user);
-      toast.success("Welcome back!");
+
       return { success: true };
     } catch (error) {
-      toast.error(error.message);
-      return { success: false, error };
+      console.error("Login Error : " + error); 
+      throw error ; 
     }
   };
 
@@ -117,12 +117,11 @@ useEffect(() => {
       
       const result = await signInWithPopup(auth, provider);
       await syncWithBackend(result.user);
-      toast.success("Logged in with Google");
+      
       return { success: true };
     } catch (error) {
       console.error("Google login error:", error);
-      toast.error(error.message);
-      return { success: false, error };
+      throw error ; 
     }
   };
 
@@ -131,6 +130,7 @@ useEffect(() => {
       await signOut(auth);
       setUser(null);
       setProfileComplete(false);
+      console.log("Logged out now!")
       toast.success("Logged out successfully");
     } catch (error) {
       toast.error(error.message);
