@@ -4,6 +4,9 @@ const cors = require("cors");
 const mongoose = require("mongoose"); 
 const http = require("http");
 const { Server } = require("socket.io");
+const {
+  configureSocketAuth,
+} = require("./services/socket.services");
 
 const User = require("./models/User"); 
 const whatsappController = require("./controllers/whatsapp.controllers"); 
@@ -33,14 +36,9 @@ const io = new Server(server, {
 // 3. Make 'io' instance globally accessible
 app.set("io", io);
 
-// Socket.io Connection Event Listener
-io.on("connection", (socket) => {
-  console.log(`🟢 Real-Time Client Connected: ${socket.id}`);
+//registers the io system 
+configureSocketAuth(io);
 
-  socket.on("disconnect", () => {
-    console.log(`🔴 Real-Time Client Disconnected: ${socket.id}`);
-  });
-});
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

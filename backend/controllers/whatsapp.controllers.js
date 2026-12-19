@@ -7,6 +7,11 @@ const aiService = require("../services/ai.services");
 const mongoose = require("mongoose");
 const twilio = require("twilio");
 
+const {
+  emitToExpertSystem,
+} = require("../services/socket.services");
+
+
 // Core Architectural Utility & Service Imports
 const { normalize } = require("../utils/normalize");
 const { retrieveAnswerPipeline } = require("../services/retrieval.service");
@@ -18,6 +23,64 @@ const twilioClient = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_A
 // Your actual business WhatsApp number
 const BUSINESS_WHATSAPP_NUMBER = process.env.BUSINESS_WHATSAPP_NUMBER || "+919871265404"; // FIXED: Use your actual business number
 const TWILIO_SANDBOX_NUMBER = "+14155238886";
+
+
+// function used to emit socket io events for both bot msgs and the customer msgs
+function emitConversationMessage(
+  io,
+  expertSystemID,
+  conversation,
+  message,
+  isNewConversation = false
+) {
+  try {
+    if (!io || !expertSystemID || !conversation || !message?._id) {
+      console.warn("⚠️ Skipping Socket.IO message event: missing data");
+      return;
+    }
+
+    const messageId = message._id.toString();
+    const conversationId = conversation._id.toString();
+
+    const payload = {
+      eventId: `message:${messageId}`,
+      message: {
+        _id: messageId,
+        text: message.text,
+        sender: message.sender,
+        timestamp: message.timestamp,
+      },
+      conversationId,
+      customerPhone: conversation.customerPhone,
+      isNewConversation,
+    };
+
+    emitToExpertSystem(
+      io,
+      expertSystemID,
+      "new_live_message",
+      payload
+    );
+
+    emitToExpertSystem(
+      io,
+      expertSystemID,
+      isNewConversation ? "conversation_created" : "conversation_updated",
+      {
+        eventId: `conversation:${conversationId}:message:${messageId}`,
+        conversationId,
+        customerPhone: conversation.customerPhone,
+      }
+    );
+
+    console.log(
+      `📡 Socket event emitted | Sender: ${message.sender} | Message: ${messageId}`
+    );
+  } catch (error) {
+    console.error("❌ Socket.IO emit failed:", error.message);
+  }
+}
+
 
 /**
  * Upgraded Substring/Keyword checker that only matches whole words
@@ -37,7 +100,13 @@ function isLowSignalMessage(text) {
 /**
  * Helper function to send immediate synchronous TwiML responses for fast-path matches
  */
-async function sendTwiMLReply(res, replyText, conversation) {
+async function sendTwiMLReply(
+  res,
+  replyText,
+  conversation,
+  io,
+  activeSystemID
+) {
   try {
     const botMessageObj = { 
       sender: "bot", 
@@ -99,11 +168,12 @@ async function sendOutboundMessage(toNumber, fromNumber, body) {
 async function processSlowResponseInBackground({
   messageText,
   activeSystemID,
-  customerPhone,    // The customer's phone number (recipient)
-  businessPhone,    // Your business phone number (sender)
+  customerPhone,
+  businessPhone,
   conversation,
-  customer
-}) {
+  customer,
+  io,
+}){
   try {
     console.log("DB Search Param ->", { 
       activeSystemID: activeSystemID.toString(), 
@@ -127,6 +197,18 @@ async function processSlowResponseInBackground({
       });
       await conversation.save();
 
+      const savedBotMessage =
+        conversation.messages[conversation.messages.length - 1];
+
+      emitConversationMessage(
+        io,
+        activeSystemID,
+        conversation,
+        savedBotMessage
+      );
+
+      console.log("📡 Live bot response emitted successfully");
+
       // CRITICAL FIX: Send FROM business TO customer
       const fromNumber = TWILIO_SANDBOX_NUMBER;
       const toNumber = customerPhone;
@@ -145,6 +227,18 @@ async function processSlowResponseInBackground({
         timestamp: new Date()
       });
       await conversation.save();
+
+      const savedBotMessage =
+        conversation.messages[conversation.messages.length - 1];
+          
+      emitConversationMessage(
+        io,
+        activeSystemID,
+        conversation,
+        savedBotMessage
+      );
+      
+      console.log("📡 Live fallback response emitted successfully");
 
       // CRITICAL FIX: Send FROM business TO customer
       try {
@@ -227,39 +321,77 @@ async function incomingMsgs(req, res) {
     let user = await User.findOne({ phoneNumber: businessSenderNumber });
     
     if (!user) {
-      console.log(`🆕 Creating new user for business number: ${businessSenderNumber}`);
-      user = await new User({
-        phoneNumber: businessSenderNumber,
-        name: "Business Account",
-        expertSystemID: new mongoose.Types.ObjectId(),
-      }).save();
+      console.error(
+        "❌ No registered account found for WhatsApp business number:",
+        businessSenderNumber
+      );
+    
+      return res
+        .status(404)
+        .type("text/xml")
+        .send(
+          `<?xml version="1.0" encoding="UTF-8"?><Response></Response>`
+        );
+    }
+
+    if (!user.expertSystemID) {
+      console.error("❌ User has no configured Expert System");
+    
+      return res
+        .status(400)
+        .type("text/xml")
+        .send(
+          `<?xml version="1.0" encoding="UTF-8"?><Response></Response>`
+        );
     }
 
     const activeSystemID = user.expertSystemID;
     console.log(`✅ Found user: ${user.name || 'Business'} (ID: ${activeSystemID})`);
 
     // Find or create conversation
-    let conversation = await Conversation.findOne({ 
-      expertSystemID: activeSystemID, 
-      customerPhone: cleanSenderPhone 
+    let conversation = await Conversation.findOne({
+      expertSystemID: activeSystemID,
+      customerPhone: cleanSenderPhone,
     });
-    
+
+    const isNewConversation = !conversation;
+
     if (!conversation) {
-      conversation = new Conversation({ 
-        expertSystemID: activeSystemID, 
-        customerPhone: cleanSenderPhone, 
-        messages: [] 
+      conversation = new Conversation({
+        expertSystemID: activeSystemID,
+        customerPhone: cleanSenderPhone,
+        messages: [],
       });
-      console.log(`🆕 New conversation created`);
-    }
     
-    conversation.messages.push({ 
-      sender: "user", 
-      text: messageText, 
-      timestamp: new Date() 
+      console.log("🆕 New conversation created");
+    }
+
+    conversation.messages.push({
+      sender: "user",
+      text: messageText,
+      timestamp: new Date(),
     });
+
+    // Save before emitting.
     await conversation.save();
-    console.log(`💾 User message saved. Total messages: ${conversation.messages.length}`);
+
+    const savedMessage =
+      conversation.messages[conversation.messages.length - 1];
+
+    console.log(
+      `💾 User message saved. Total messages: ${conversation.messages.length}`
+    );
+
+    // Emit only after MongoDB confirms the save.
+    const io = req.app.get("io");
+
+    emitConversationMessage(
+      io,
+      activeSystemID,
+      conversation,
+      savedMessage,
+      isNewConversation
+    );
 
     // Find or create customer
     let customer = await Customer.findOne({ 
@@ -286,7 +418,13 @@ async function incomingMsgs(req, res) {
     // PATHWAY A: Low-Signal Substring Filter Match
     if (isLowSignalMessage(messageText)) {
       console.log(`⚡ [Response Engine] Low-signal detected. Fast delivery.`);
-      return await sendTwiMLReply(res, "Hey there! How can I help you with our business today?", conversation);
+      return await sendTwiMLReply(
+        res,
+        "Hey there! How can I help you with our business today?",
+        conversation,
+        io,
+        activeSystemID
+      );
     }
 
     // PATHWAY B & C: Offloaded to background pipeline engine
@@ -300,10 +438,11 @@ async function incomingMsgs(req, res) {
     processSlowResponseInBackground({
       messageText,
       activeSystemID,
-      customerPhone: cleanSenderPhone,    // The customer (TO)
-      businessPhone: businessSenderNumber, // Your business (FROM)
+      customerPhone: cleanSenderPhone,
+      businessPhone: businessSenderNumber,
       conversation,
-      customer
+      customer,
+      io,
     }).catch(err => {
       console.error("❌ Background process failed:", err);
     });

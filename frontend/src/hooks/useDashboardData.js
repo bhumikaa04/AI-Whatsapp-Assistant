@@ -3,7 +3,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { io } from "socket.io-client";
 import API from "../services/api";
 
-const SOCKET_SERVER_URL = "http://localhost:3000";
+import { auth as firebaseAuth } from "../firebase/config";
+
+const SOCKET_SERVER_URL =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD
+    ? "https://ai-whatsapp-assistant-1.onrender.com"
+    : "http://localhost:3000");
 
 export const dashboardKeys = {
   all: ["dashboard"],
@@ -52,7 +58,26 @@ export function useDashboardData(systemID) {
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000
+      reconnectionDelayMax: 5000,
+    
+      // Socket.IO calls this again when reconnecting,
+      // so it can obtain a fresh Firebase token.
+      auth: (callback) => {
+        const currentUser = firebaseAuth.currentUser;
+      
+        if (!currentUser) {
+          callback({ token: "" });
+          return;
+        }
+      
+        currentUser
+          .getIdToken()
+          .then((token) => callback({ token }))
+          .catch((error) => {
+            console.error("Unable to get Firebase socket token:", error);
+            callback({ token: "" });
+          });
+      },
     });
 
     const invalidateDashboard = () => {
@@ -82,9 +107,8 @@ export function useDashboardData(systemID) {
     // Socket connected
     const handleConnect = () => {
       setSocketStatus("connected");
-
-      socket.emit("join_room", systemID);
-
+      console.log("🔌 Connecting to Socket.IO:", SOCKET_SERVER_URL);
+      console.log("🔐 Firebase user available:", !!firebaseAuth.currentUser);
       // Reconcile local state with the database after reconnect.
       invalidateDashboard();
     };
@@ -93,9 +117,18 @@ export function useDashboardData(systemID) {
       setSocketStatus("disconnected");
     };
 
-    const handleConnectError = () => {
+    
+    const handleConnectError = (error) => {
+      console.error("❌ Socket connection error:", {
+        message: error.message,
+        description: error.description,
+        context: error.context,
+        data: error.data,
+      });
+
       setSocketStatus("disconnected");
     };
+
 
     // 3. Incoming live message
     const handleNewMessage = (event) => {
