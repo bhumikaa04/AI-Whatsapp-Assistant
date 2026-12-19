@@ -25,6 +25,8 @@ import BusinessProfile from "./pages/dashboard/BusinessProfile"
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import Overview from "./pages/dashboard/Overview";
 
+// setting up it in the application 
+
 function App() {
   return (
     <>
