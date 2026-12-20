@@ -116,6 +116,7 @@ app.use("/conversations", require("./routes/conversations.routes"));
 app.use("/auth", require("./routes/auth.routes")); 
 app.use("/pending-ai", require("./routes/pendingAI.routes"));
 app.use("/business-profile", require("./routes/BusinessProfile.routes")); 
+app.use("/leads" , require("./routes/leads.routes.js")); 
 
 // 4. Listen on HTTP Server
 const PORT = process.env.PORT || 3000;

@@ -15,7 +15,6 @@ const {
 // Core Architectural Utility & Service Imports
 const { normalize } = require("../utils/normalize");
 const { retrieveAnswerPipeline } = require("../services/retrieval.service");
-const { buildContextPrompt } = require("../services/promptBuilder.service");
 
 // Initialize Twilio REST Client for asynchronous message delivery
 const twilioClient = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
@@ -116,6 +115,15 @@ async function sendTwiMLReply(
     
     conversation.messages.push(botMessageObj);
     await conversation.save();
+    const savedBotMessage =
+      conversation.messages[conversation.messages.length - 1];
+
+    emitConversationMessage(
+      io,
+      activeSystemID,
+      conversation,
+      savedBotMessage
+    );
     console.log(`💾 [Fast Path] Bot message saved. Total messages: ${conversation.messages.length}`);
 
     const escapedReply = replyText
@@ -256,28 +264,65 @@ async function processSlowResponseInBackground({
       }
     }
 
-    // 3. Evaluate Lead Intent profiling
+    // 3. Evaluate Customer Intent Profiling
     const isTerminalState = ["Converted", "Spam"].includes(customer.intent);
     const isLowSignal = isLowSignalMessage(messageText);
-    const messagesSinceLastCheck = customer.totalMessages - customer.lastAnalysisCount;
+    const messagesSinceLastCheck =
+      customer.totalMessages - customer.lastAnalysisCount;
     const meetsThrottleThreshold = messagesSinceLastCheck >= 3;
-
+      
     if (!isTerminalState && !isLowSignal && meetsThrottleThreshold) {
       console.log(`🐢 [Intent Analysis] Triggering evaluation...`);
-      
-      const historyStr = conversation.messages.slice(-6)
-        .map(m => `${m.sender === 'user' ? 'Customer' : 'Bot'}: ${m.text}`)
+    
+      const historyStr = conversation.messages
+        .slice(-6)
+        .map(
+          (m) => `${m.sender === "user" ? "Customer" : "Bot"}: ${m.text}`
+        )
         .join("\n");
-
-      aiService.analyzeLeadIntent(historyStr).then(async (analysis) => {
-        if (analysis) {
-          customer.intent = analysis.intent;
-          customer.leadScore = analysis.leadScore;
-          customer.lastAnalysisCount = customer.totalMessages; 
-          await customer.save();
-          console.log(`📊 [Intent Analysis] Updated: [${analysis.intent}]`);
-        }
-      }).catch(err => console.error("❌ [Intent Analysis Error]:", err.message));
+      
+      aiService
+        .analyzeLeadIntent(historyStr)
+        .then(async (analysis) => {
+          if (analysis) {
+            customer.intent = analysis.intent;
+            customer.leadScore = analysis.leadScore;
+            customer.lastAnalysisCount = customer.totalMessages;
+          
+            await customer.save();
+          
+            // Emit updated Customer data after MongoDB confirms the save.
+            const customerPayload = {
+              eventId: `customer:${customer._id}:${customer.updatedAt.getTime()}`,
+              customerId: customer._id.toString(),
+              expertSystemID: activeSystemID.toString(),
+              customer: {
+                _id: customer._id.toString(),
+                phone: customer.phone,
+                name: customer.name,
+                intent: customer.intent,
+                leadScore: customer.leadScore,
+                totalMessages: customer.totalMessages,
+                lastInteraction: customer.lastInteraction,
+              },
+            };
+          
+            emitToExpertSystem(
+              io,
+              activeSystemID,
+              "customer_updated",
+              customerPayload
+            );
+          
+            console.log(
+              `📊 [Intent Analysis] Updated: [${analysis.intent}] | Lead Score: ${analysis.leadScore}`
+            );
+            console.log("📡 Customer update emitted successfully");
+          }
+        })
+        .catch((err) =>
+          console.error("❌ [Intent Analysis Error]:", err.message)
+        );
     } else {
       await customer.save();
     }
@@ -394,26 +439,53 @@ async function incomingMsgs(req, res) {
     );
 
     // Find or create customer
-    let customer = await Customer.findOne({ 
-      expertSystemID: activeSystemID, 
-      phone: cleanSenderPhone 
+    let customer = await Customer.findOne({
+      expertSystemID: activeSystemID,
+      phone: cleanSenderPhone
     });
-    
+
+    const isNewCustomer = !customer;
+
     if (!customer) {
       const phoneDigits = cleanSenderPhone.replace(/[^0-9]/g, "");
       const avatarIndex = Number(phoneDigits) % 5;
-      customer = new Customer({ 
-        expertSystemID: activeSystemID, 
+    
+      customer = new Customer({
+        expertSystemID: activeSystemID,
         phone: cleanSenderPhone,
         name: whatsappName || "Anonymous Lead",
         avatarSeed: avatarIndex
       });
+    
       console.log(`🆕 New customer created: ${customer.name}`);
     }
-    
+
     customer.totalMessages += 1;
     customer.lastInteraction = new Date();
+
     await customer.save();
+
+    const customerPayload = {
+      eventId: `customer:${customer._id}:${customer.updatedAt.getTime()}`,
+      customerId: customer._id.toString(),
+      expertSystemID: activeSystemID.toString(),
+      customer: {
+        _id: customer._id.toString(),
+        phone: customer.phone,
+        name: customer.name,
+        intent: customer.intent,
+        leadScore: customer.leadScore,
+        totalMessages: customer.totalMessages,
+        lastInteraction: customer.lastInteraction
+      }
+    };
+
+    emitToExpertSystem(
+      io,
+      activeSystemID,
+      isNewCustomer ? "customer_created" : "customer_updated",
+      customerPayload
+    );
 
     // PATHWAY A: Low-Signal Substring Filter Match
     if (isLowSignalMessage(messageText)) {

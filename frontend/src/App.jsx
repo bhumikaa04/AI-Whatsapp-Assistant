@@ -18,8 +18,8 @@ import AIControl from "./pages/dashboard/AIControl";
 import Analytics from "./pages/dashboard/Analytics";
 import Settings from "./pages/dashboard/Settings";
 import Profile from "./pages/dashboard/Profile"
-import LeadsTable from "./components/LeadsTable";
 import BusinessProfile from "./pages/dashboard/BusinessProfile"
+import Leads from "./pages/dashboard/LeadsCRM"
 
 /* Auth */
 import ProtectedRoute from "./components/auth/ProtectedRoute";
@@ -68,7 +68,7 @@ function App() {
             <Route path="ai-control" element={<AIControl />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="settings" element={<Settings />} />
-            <Route path="/dashboard/leads" element={<LeadsTable />} />
+            <Route path="/dashboard/leads" element={<Leads />} />
             <Route path="/dashboard/conversations/:id" element={<ConversationDetail />} />
             <Route path="/dashboard/analytics/fallbacks" element={<Analytics />} />
             <Route path="/dashboard/business-profile" element={<BusinessProfile />} />

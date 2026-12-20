@@ -186,33 +186,36 @@ export function useDashboardData(systemID) {
       });
     };
 
-    // 5. New lead
-    const handleLeadCreated = (event) => {
+    
+    // Customer created
+    const handleCustomerCreated = (event) => {
       if (!processEvent(event)) return;
-
+    
+      // Refresh the leads table, which reads from /leads.
+      queryClient.invalidateQueries({
+        queryKey: ["customers"]
+      });
+    
       invalidateDashboard();
-
-      queryClient.invalidateQueries({
-        queryKey: ["leads", systemID]
-      });
     };
-
-    // 6. Updated lead
-    const handleLeadUpdated = (event) => {
+    
+    // Customer updated
+    const handleCustomerUpdated = (event) => {
       if (!processEvent(event)) return;
-
+    
       queryClient.invalidateQueries({
-        queryKey: ["leads", systemID]
+        queryKey: ["customers"]
       });
-
-      if (event.leadId) {
+    
+      if (event.customerId) {
         queryClient.invalidateQueries({
-          queryKey: ["lead", systemID, event.leadId]
+          queryKey: ["customer", systemID, event.customerId]
         });
       }
-
+    
       invalidateDashboard();
     };
+    
 
     // 7. Updated conversation
     const handleConversationUpdated = (event) => {
@@ -241,8 +244,8 @@ export function useDashboardData(systemID) {
     socket.on("new_live_message", handleNewMessage);
     socket.on("conversation_created", handleConversationCreated);
     socket.on("conversation_updated", handleConversationUpdated);
-    socket.on("lead_created", handleLeadCreated);
-    socket.on("lead_updated", handleLeadUpdated);
+    socket.on("customer_created", handleCustomerCreated);
+    socket.on("customer_updated", handleCustomerUpdated);
 
     return () => {
       socket.off("connect", handleConnect);
@@ -252,8 +255,8 @@ export function useDashboardData(systemID) {
       socket.off("new_live_message", handleNewMessage);
       socket.off("conversation_created", handleConversationCreated);
       socket.off("conversation_updated", handleConversationUpdated);
-      socket.off("lead_created", handleLeadCreated);
-      socket.off("lead_updated", handleLeadUpdated);
+      socket.off("customer_created", handleCustomerCreated);
+      socket.off("customer_updated", handleCustomerUpdated);
 
       socket.disconnect();
 

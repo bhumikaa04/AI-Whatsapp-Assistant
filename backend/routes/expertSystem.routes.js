@@ -3,7 +3,7 @@ const router = express.Router();
 const ExpertSystem = require("../models/ExpertSystem");
 const User = require("../models/User");
 const Conversation = require("../models/Conversation"); 
-const Lead = require("../models/Lead");
+const Customer = require("../models/Customer");
 const authMiddleware = require("../middlewares/auth");
 
 router.get("/me", authMiddleware, async (req, res) => {
@@ -158,7 +158,7 @@ const [conversationStats, leadStats, recentMessages] = await Promise.all([
     }
   ]),
 
-  Lead.aggregate([
+  Customer.aggregate([
     {
       $match: {
         expertSystemID: expertSystemId
@@ -167,24 +167,19 @@ const [conversationStats, leadStats, recentMessages] = await Promise.all([
     {
       $facet: {
         totalLeads: [
-          {
-            $count: "count"
-          }
+          { $count: "count" }
         ],
-
         converted: [
           {
             $match: {
-              status: "Converted"
+              intent: "Converted"
             }
           },
-          {
-            $count: "count"
-          }
+          { $count: "count" }
         ]
       }
     }
-  ]),
+  ]), 
 
   Conversation.aggregate([
     {
